@@ -28,6 +28,66 @@ function formatearFechaDDMMYYYY(fecha) {
 }
 
 /**
+ * Formatea una fecha a DD/MM en UTC
+ */
+function formatearFechaDDMM(fecha) {
+    if (!fecha) return '';
+    const d = new Date(fecha);
+    if (isNaN(d.getTime())) return '';
+    const dia = String(d.getUTCDate()).padStart(2, '0');
+    const mes = String(d.getUTCMonth() + 1).padStart(2, '0');
+    return `${dia}/${mes}`;
+}
+
+/**
+ * Obtiene las siglas de método(s) de pago igual que hcontrol.controller.js
+ */
+function obtenerSiglaMetodosPago(p) {
+    if (!p) return 'E';
+    const siglas = [];
+    const agregar = (sigla) => {
+        if (!siglas.includes(sigla)) siglas.push(sigla);
+    };
+
+    if ((Number(p.efectivoCredito) || 0) > 0) agregar('E');
+    if ((Number(p.transferenciaCredito) || 0) > 0) agregar('T');
+    if ((Number(p.depositoCredito) || 0) > 0) agregar('D');
+    if ((Number(p.tarjetaCredito) || 0) > 0) agregar('TJ');
+
+    if (siglas.length === 0) {
+        const met = String(p.metodoPago || 'EFECTIVO').trim().toUpperCase();
+        switch (met) {
+            case 'EFECTIVO':
+            case 'E':
+                agregar('E');
+                break;
+            case 'TRANSFERENCIA':
+            case 'T':
+                agregar('T');
+                break;
+            case 'DEPOSITO':
+            case 'DEPÓSITO':
+            case 'D':
+                agregar('D');
+                break;
+            case 'TARJETA':
+            case 'TJ':
+                agregar('TJ');
+                break;
+            case 'MIXTO':
+            case 'MIX':
+                agregar('MIX');
+                break;
+            default:
+                agregar(met.length <= 3 ? met : met.slice(0, 3));
+                break;
+        }
+    }
+
+    return siglas.join('/');
+}
+
+/**
  * Genera la Hoja de Control de Mágicos en HTML para visualización directa en vista previa
  * GET /api/magicos/hoja-control/:grupoId
  */
@@ -36,6 +96,8 @@ exports.generarHojaControlMagicos = async (req, res) => {
         const { grupoId } = req.params;
         const incluirLiquidados = req.query.incluirLiquidados === 'true';
         const tipoHoja = (req.query.tipo || 'llena').toLowerCase(); // 'llena' o 'vacia'
+        const modo = (req.query.modo || 'preview').toLowerCase(); // 'preview' o 'imprimir'
+        const esModoImprimir = modo === 'imprimir';
 
         if (!mongoose.Types.ObjectId.isValid(grupoId)) {
             return res.status(400).send(`
@@ -79,6 +141,7 @@ exports.generarHojaControlMagicos = async (req, res) => {
                 <html lang="es">
                 <head>
                     <meta charset="UTF-8">
+                    <meta name="viewport" content="width=device-width, initial-scale=1.0">
                     <title>Hoja de Control Mágicos - Sin Créditos</title>
                     <style>
                         body { font-family: Arial, sans-serif; padding: 40px; text-align: center; color: #475569; }
@@ -123,10 +186,12 @@ exports.generarHojaControlMagicos = async (req, res) => {
             // Generar fechas semanales desfasadas para este miembro
             const baseFecha = c.fechaPrimerPago ? new Date(c.fechaPrimerPago) : new Date();
             const calendarioFechas = [];
+            const calendarioFechasUtc = [];
             for (let sem = 1; sem <= semanasTotal; sem++) {
                 const d = new Date(baseFecha);
                 d.setUTCDate(d.getUTCDate() + (sem - 1) * 7);
                 calendarioFechas.push(formatearFechaDDMMYYYY(d));
+                calendarioFechasUtc.push(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
             }
 
             // Construir encabezados SEM 1 ... SEM 16
@@ -149,26 +214,61 @@ exports.generarHojaControlMagicos = async (req, res) => {
             const saldosSemanales = [];
 
             for (let sem = 1; sem <= semanasTotal; sem++) {
-                const pagosDeSemana = pagosExistentes.filter(p => Number(p.numeroPago) === sem);
+                const pagosDeSemana = pagosExistentes
+                    .filter(p => Number(p.numeroPago) === sem)
+                    .sort((a, b) => new Date(a.fechaPago || 0).getTime() - new Date(b.fechaPago || 0).getTime());
                 const totalPagadoSem = pagosDeSemana.reduce((sum, p) => sum + (Number(p.montoPagado) || 0), 0);
+                const fechaProgramadaUtc = calendarioFechasUtc[sem - 1];
 
                 if (tipoHoja === 'vacia') {
-                    // Formato base limpio según la plantilla: Sem 1 muestra $pagoSemanal, resto vacío
-                    if (sem === 1) {
-                        celdasPagosHtml += `<td class="td-monto">$${formatoMoneda(pagoSemanal)}</td>`;
-                    } else {
-                        celdasPagosHtml += `<td class="td-grid">&nbsp;</td>`;
-                    }
+                    celdasPagosHtml += `<td class="td-grid">&nbsp;</td>`;
                     saldosSemanales.push('&nbsp;');
                 } else {
-                    // Formato para consulta/seguimiento con avance de pagos
+                    // Formato para consulta/seguimiento con avance de pagos y colores (atraso rojo, corriente/adelanto azul)
                     if (totalPagadoSem > 0) {
-                        celdasPagosHtml += `<td class="td-monto td-pagado">$${formatoMoneda(totalPagadoSem)}</td>`;
+                        const ultimoPagoSem = pagosDeSemana[pagosDeSemana.length - 1];
+                        const fechaFormato = formatearFechaDDMM(ultimoPagoSem?.fechaPago);
+                        const itemsConMonto = pagosDeSemana.filter(p => (Number(p.montoPagado) || 0) > 0);
+                        const fontSize = itemsConMonto.length > 1 ? '7.5px' : '8.5px';
+                        const siglaFontSize = itemsConMonto.length > 1 ? '6px' : '6.5px';
+
+                        const lineasSpan = itemsConMonto.map((p) => {
+                            const montoP = Number(p.montoPagado) || 0;
+                            let colorP = '#2563eb'; // Azul: al corriente o adelanto
+
+                            if (p.esAtraso === true) {
+                                colorP = '#b91c1c'; // Rojo: atraso
+                            } else if (p.esAdelanto === true) {
+                                colorP = '#2563eb'; // Azul: adelanto
+                            } else if (p.fechaPago && fechaProgramadaUtc) {
+                                const dPago = new Date(p.fechaPago);
+                                if (!isNaN(dPago.getTime())) {
+                                    const fPagoUtc = Date.UTC(dPago.getUTCFullYear(), dPago.getUTCMonth(), dPago.getUTCDate());
+                                    if (fPagoUtc > fechaProgramadaUtc) {
+                                        colorP = '#b91c1c'; // Rojo: pagado después de la fecha programada
+                                    }
+                                }
+                            }
+
+                            const siglaMetodo = obtenerSiglaMetodosPago(p);
+                            return `<div style="display: flex; flex-direction: column; align-items: center; margin-top: 1px;">
+                                        <span style="font-weight: bold; font-size: ${fontSize}; color: ${colorP}; line-height: 1.1;">$${formatoMoneda(montoP)}</span>
+                                        <span style="font-size: ${siglaFontSize}; font-weight: bold; color: #475569; line-height: 1;">(${siglaMetodo})</span>
+                                    </div>`;
+                        }).join('');
+
+                        const fechaSpan = fechaFormato
+                            ? `<span style="font-size: 6.5px; color: #666; margin-bottom: 1px;">${fechaFormato}</span>`
+                            : '';
+
+                        celdasPagosHtml += `<td class="td-monto td-pagado">
+                            <div style="display: flex; flex-direction: column; align-items: center; justify-content: center;">
+                                ${fechaSpan}
+                                ${lineasSpan}
+                            </div>
+                        </td>`;
                         saldoAcumulado = Math.max(0, saldoAcumulado - totalPagadoSem);
                         saldosSemanales.push(`$${formatoMoneda(saldoAcumulado)}`);
-                    } else if (sem === 1) {
-                        celdasPagosHtml += `<td class="td-monto">$${formatoMoneda(pagoSemanal)}</td>`;
-                        saldosSemanales.push('&nbsp;');
                     } else {
                         celdasPagosHtml += `<td class="td-grid">&nbsp;</td>`;
                         saldosSemanales.push('&nbsp;');
@@ -187,22 +287,37 @@ exports.generarHojaControlMagicos = async (req, res) => {
                 }
             }
 
-            // Saldo final
+            // Saldo final calculado con pagos reales
+            const totalPagadoCredito = pagosExistentes.reduce((sum, p) => sum + (Number(p.montoPagado) || 0), 0);
+            const saldoFinalCalculado = Math.max(0, saldoInicial - totalPagadoCredito);
             let saldoFinalTexto = '&nbsp;';
             if (tipoHoja !== 'vacia') {
-                if (c.estado === 'Liquidado') {
+                if (c.estado === 'Liquidado' || saldoFinalCalculado <= 0) {
                     saldoFinalTexto = '$0.00';
-                } else if (c.saldoPendiente !== undefined && c.saldoPendiente !== null) {
-                    saldoFinalTexto = `$${formatoMoneda(c.saldoPendiente)}`;
+                } else {
+                    saldoFinalTexto = `$${formatoMoneda(saldoFinalCalculado)}`;
                 }
+            }
+
+            const colSemWidth = +(70.4 / semanasTotal).toFixed(2);
+            let colsSemanasHtml = '';
+            for (let sem = 0; sem < semanasTotal; sem++) {
+                colsSemanasHtml += `<col style="width: ${colSemWidth}%;">`;
             }
 
             tablasMiembrosHtml += `
             <div class="bloque-tabla-miembro">
                 <table class="tabla-magico">
+                    <colgroup>
+                        <col style="width: 12.5%;">
+                        <col style="width: 6%;">
+                        <col style="width: 6.3%;">
+                        ${colsSemanasHtml}
+                        <col style="width: 4.8%;">
+                    </colgroup>
                     <thead>
                         <tr>
-                            <th class="th-cliente" rowspan="2">NOMBRE DEL CLIENTE</th>
+                            <th class="th-cliente" colspan="2" rowspan="2">NOMBRE DEL CLIENTE</th>
                             <th class="th-semana-label">SEMANA</th>
                             ${thSemanasHtml}
                             <th class="th-saldo-final" rowspan="2">SALDO<br>FINAL</th>
@@ -216,11 +331,12 @@ exports.generarHojaControlMagicos = async (req, res) => {
                         <tr>
                             <td class="td-cliente">${nombreCliente}</td>
                             <td class="td-pago-label">PAGO<br>SEMANAL</td>
+                            <td class="td-monto td-pago-semanal-valor">$${formatoMoneda(pagoSemanal)}</td>
                             ${celdasPagosHtml}
                             <td class="td-grid td-sf-val">${saldoFinalTexto}</td>
                         </tr>
                         <tr>
-                            <td class="td-saldo-label">SALDO INICIAL</td>
+                            <td class="td-saldo-label" colspan="2">SALDO INICIAL</td>
                             <td class="td-monto td-saldo-inicial-valor">$${formatoMoneda(saldoInicial)}</td>
                             ${celdasSaldosHtml}
                             <td class="td-grid td-sf-val">&nbsp;</td>
@@ -236,7 +352,7 @@ exports.generarHojaControlMagicos = async (req, res) => {
         <html lang="es">
         <head>
             <meta charset="UTF-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
             <title>Hoja de Control Mágicos - ${nombreGrupo}</title>
             <style>
                 @page {
@@ -250,28 +366,37 @@ exports.generarHojaControlMagicos = async (req, res) => {
                 }
                 body {
                     margin: 0;
-                    padding: 14px 18px;
+                    padding: 10px;
                     font-family: Arial, Helvetica, sans-serif;
-                    background-color: #ffffff;
+                    background-color: #e2e8f0;
                     color: #000000;
                     font-size: 10px;
                 }
 
-                /* Barra superior de herramientas (oculta al imprimir) */
+                /* Barra superior de herramientas (fuera del zoom para mantener tamaño táctil) */
                 .barra-acciones {
                     display: flex;
                     justify-content: space-between;
                     align-items: center;
-                    background: #f8fafc;
+                    flex-wrap: wrap;
+                    gap: 8px;
+                    background: #ffffff;
                     border: 1px solid #cbd5e1;
                     padding: 8px 14px;
                     border-radius: 8px;
-                    margin-bottom: 12px;
+                    margin: 0 auto 10px auto;
+                    max-width: 1120px;
+                    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
                 }
                 .barra-acciones .titulo-barra {
                     font-size: 12px;
                     font-weight: bold;
                     color: #334155;
+                }
+                .acciones-botones {
+                    display: flex;
+                    align-items: center;
+                    gap: 8px;
                 }
                 .btn-accion {
                     background-color: #7c3aed;
@@ -284,6 +409,7 @@ exports.generarHojaControlMagicos = async (req, res) => {
                     cursor: pointer;
                     display: inline-flex;
                     align-items: center;
+                    justify-content: center;
                     gap: 6px;
                     transition: background-color 0.15s ease;
                 }
@@ -294,10 +420,19 @@ exports.generarHojaControlMagicos = async (req, res) => {
                     background-color: #ffffff;
                     color: #475569;
                     border: 1px solid #cbd5e1;
-                    margin-left: 8px;
                 }
                 .btn-secundario:hover {
                     background-color: #f1f5f9;
+                }
+
+                /* Lienzo fijo tipo hoja física que se escala automáticamente en móvil */
+                #hoja-impresion {
+                    width: 1120px;
+                    background-color: #ffffff;
+                    padding: 16px 20px;
+                    margin: 0 auto;
+                    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+                    transform-origin: top left;
                 }
 
                 /* Encabezado superior del documento */
@@ -376,7 +511,6 @@ exports.generarHojaControlMagicos = async (req, res) => {
                 .th-cliente,
                 .td-cliente,
                 .td-saldo-label {
-                    width: 16.5%;
                     font-size: 10px;
                     font-weight: bold;
                     text-transform: uppercase;
@@ -389,12 +523,16 @@ exports.generarHojaControlMagicos = async (req, res) => {
                 .th-semana-label,
                 .th-fecha-label,
                 .td-pago-label,
+                .td-pago-semanal-valor,
                 .td-saldo-inicial-valor {
-                    width: 6.5%;
                     font-size: 8.5px;
                     font-weight: bold;
                     line-height: 1.1;
                     text-align: center;
+                }
+                .td-pago-semanal-valor,
+                .td-saldo-inicial-valor {
+                    font-size: 9.5px;
                 }
                 .td-saldo-label {
                     font-size: 9.5px;
@@ -404,13 +542,11 @@ exports.generarHojaControlMagicos = async (req, res) => {
                 }
 
                 .th-sem {
-                    width: 4.45%;
                     font-size: 8.5px;
                     font-weight: bold;
                     background-color: #ffffff;
                 }
                 .th-fecha {
-                    width: 4.45%;
                     font-size: 7.5px;
                     font-weight: normal;
                     white-space: nowrap;
@@ -443,12 +579,34 @@ exports.generarHojaControlMagicos = async (req, res) => {
                     font-weight: bold;
                 }
 
+                @media screen and (max-width: 640px) {
+                    body {
+                        padding: 6px;
+                    }
+                    .barra-acciones {
+                        padding: 8px 10px;
+                    }
+                    .acciones-botones {
+                        width: 100%;
+                    }
+                    .btn-accion {
+                        flex: 1;
+                    }
+                }
+
                 @media print {
                     .barra-acciones {
                         display: none !important;
                     }
                     body {
+                        background-color: #ffffff;
                         padding: 0;
+                    }
+                    #hoja-impresion {
+                        width: 100% !important;
+                        zoom: 1 !important;
+                        padding: 0;
+                        box-shadow: none;
                     }
                     .bloque-tabla-miembro {
                         page-break-inside: avoid;
@@ -459,8 +617,9 @@ exports.generarHojaControlMagicos = async (req, res) => {
         <body>
 
             <div class="barra-acciones">
-                <span class="titulo-barra">Vista Previa - Hoja de Control Mágicos: <strong>${nombreGrupo}</strong></span>
-                <div>
+                <span class="titulo-barra">${esModoImprimir ? 'Imprimir' : 'Vista Previa'} - Hoja de Control Mágicos: <strong>${nombreGrupo}</strong></span>
+                <div class="acciones-botones">
+                    ${esModoImprimir ? `
                     <button type="button" class="btn-accion" onclick="window.print()">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                             <polyline points="6 9 6 2 18 2 18 9"></polyline>
@@ -469,32 +628,66 @@ exports.generarHojaControlMagicos = async (req, res) => {
                         </svg>
                         Imprimir / Guardar PDF
                     </button>
+                    ` : ''}
                     <button type="button" class="btn-accion btn-secundario" onclick="window.close()">Cerrar</button>
                 </div>
             </div>
 
-            <div class="header-hoja">
-                <div class="logo-container">
-                    <img src="${logoUrl}" alt="Vamos a Mejorar">
+            <div id="hoja-impresion">
+                <div class="header-hoja">
+                    <div class="logo-container">
+                        <img src="${logoUrl}" alt="Vamos a Mejorar">
+                    </div>
+                    <div class="titulo-hoja-container">
+                        <h1 class="titulo-hoja">HOJA DE CONTROL MÁGICOS</h1>
+                    </div>
+                    <div class="spacer-derecha"></div>
                 </div>
-                <div class="titulo-hoja-container">
-                    <h1 class="titulo-hoja">HOJA DE CONTROL MÁGICOS</h1>
+
+                <div class="datos-grupo">
+                    <div class="fila-dato">
+                        <span class="label-dato">GRUPO:</span>
+                        <span class="valor-dato">${nombreGrupo}</span>
+                    </div>
+                    <div class="fila-dato">
+                        <span class="label-dato">RESPONSABLE:</span>
+                        <span class="valor-dato">${responsableNombre}</span>
+                    </div>
                 </div>
-                <div class="spacer-derecha"></div>
+
+                ${tablasMiembrosHtml}
             </div>
 
-            <div class="datos-grupo">
-                <div class="fila-dato">
-                    <span class="label-dato">GRUPO:</span>
-                    <span class="valor-dato">${nombreGrupo}</span>
-                </div>
-                <div class="fila-dato">
-                    <span class="label-dato">RESPONSABLE:</span>
-                    <span class="valor-dato">${responsableNombre}</span>
-                </div>
-            </div>
+            <script>
+                function ajustarZoomHoja() {
+                    const hoja = document.getElementById('hoja-impresion');
+                    if (!hoja) return;
 
-            ${tablasMiembrosHtml}
+                    const paddingHorizontal = window.innerWidth <= 640 ? 12 : 20;
+                    const anchoDisponible = window.innerWidth - paddingHorizontal;
+                    const anchoDiseno = 1120;
+
+                    if (anchoDisponible < anchoDiseno) {
+                        hoja.style.zoom = anchoDisponible / anchoDiseno;
+                    } else {
+                        hoja.style.zoom = 1;
+                    }
+                }
+
+                window.addEventListener('DOMContentLoaded', ajustarZoomHoja);
+                window.addEventListener('load', ajustarZoomHoja);
+                window.addEventListener('resize', ajustarZoomHoja);
+            </script>
+
+            ${esModoImprimir ? `
+            <script>
+                window.addEventListener('load', function () {
+                    setTimeout(function () {
+                        window.print();
+                    }, 250);
+                });
+            </script>
+            ` : ''}
 
         </body>
         </html>
@@ -511,6 +704,7 @@ exports.generarHojaControlMagicos = async (req, res) => {
             <html lang="es">
             <head>
                 <meta charset="UTF-8">
+                <meta name="viewport" content="width=device-width, initial-scale=1.0">
                 <title>Error</title>
                 <style>body { font-family: Arial, sans-serif; padding: 30px; text-align: center; color: #dc2626; }</style>
             </head>

@@ -194,6 +194,36 @@ async function validarReciboUnicoGrupo(grupoId, numeroRecibo, fechaPagoObj) {
     return { valido: true };
 }
 
+function parsearFechaPago(fechaPago) {
+    if (!fechaPago) return new Date();
+    if (typeof fechaPago === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(fechaPago.trim())) {
+        const ahora = new Date();
+        const [y, m, d] = fechaPago.trim().split('-').map(Number);
+        const combinada = new Date(Date.UTC(
+            y,
+            m - 1,
+            d,
+            ahora.getUTCHours(),
+            ahora.getUTCMinutes(),
+            ahora.getUTCSeconds(),
+            ahora.getUTCMilliseconds()
+        ));
+        if (!isNaN(combinada.getTime())) return combinada;
+    }
+    const parsed = new Date(fechaPago);
+    return isNaN(parsed.getTime()) ? new Date() : parsed;
+}
+
+/**
+ * Sincroniza saldoPendiente, estado y semanaActual de un Crédito Mágico a partir de sus pagos reales.
+ */
+function calcularSaldoRealMagico(c) {
+    const totalPagado = (c.pagos || []).reduce((sum, p) => sum + (Number(p.montoPagado) || 0), 0);
+    const saldoTotalBase = Number(c.saldoTotal) || ((Number(c.pagoPactado) || 0) * (Number(c.semanas) || 16));
+    const saldoCalculado = c.estado === 'Cancelado' ? 0 : Math.max(0, saldoTotalBase - totalPagado);
+    return { totalPagado, saldoTotalBase, saldoCalculado };
+}
+
 /**
  * Aplica el pago a un documento CreditoMagico en memoria y lo guarda.
  */
@@ -205,19 +235,20 @@ async function aplicarPagoACreditoMagico(credito, bodyPago) {
         throw err;
     }
 
-    if (credito.estado !== 'Activo' || credito.saldoPendiente <= 0) {
+    const { saldoCalculado: saldoActualReal } = calcularSaldoRealMagico(credito);
+    if (credito.estado !== 'Activo' || saldoActualReal <= 0) {
         const err = new Error('El crédito mágico ya se encuentra liquidado o cancelado');
         err.statusCode = 400;
         throw err;
     }
 
-    if (montoPagadoNum > credito.saldoPendiente) {
-        const err = new Error(`El monto ($${montoPagadoNum}) excede el saldo pendiente ($${credito.saldoPendiente})`);
+    if (montoPagadoNum > saldoActualReal) {
+        const err = new Error(`El monto ($${montoPagadoNum}) excede el saldo pendiente ($${saldoActualReal})`);
         err.statusCode = 400;
         throw err;
     }
 
-    const fechaPagoObj = bodyPago.fechaPago ? new Date(bodyPago.fechaPago) : new Date();
+    const fechaPagoObj = parsearFechaPago(bodyPago.fechaPago);
     const reciboCheck = await validarReciboUnicoGrupo(credito.grupo, bodyPago.numeroRecibo, fechaPagoObj);
     if (!reciboCheck.valido) {
         const err = new Error(reciboCheck.mensaje);
@@ -225,13 +256,14 @@ async function aplicarPagoACreditoMagico(credito, bodyPago) {
         throw err;
     }
 
-    // Validación anti doble clic / duplicado mismo día y mismo recibo/monto
+    // Validación anti doble clic / duplicado en los últimos 30 segundos reales
+    const ahoraMs = Date.now();
     const hoyStr = fechaPagoObj.toISOString().split('T')[0];
     const existeDuplicado = (credito.pagos || []).some(p => {
         const pFecha = p.fechaPago ? new Date(p.fechaPago) : null;
         if (!pFecha) return false;
         const mismoDia = pFecha.toISOString().split('T')[0] === hoyStr;
-        const diffMs = Math.abs(fechaPagoObj.getTime() - pFecha.getTime());
+        const diffMs = Math.abs(ahoraMs - pFecha.getTime());
         const mismoMonto = Number(p.montoPagado) === montoPagadoNum;
         return mismoDia && mismoMonto && diffMs < 30 * 1000;
     });
@@ -265,7 +297,8 @@ async function aplicarPagoACreditoMagico(credito, bodyPago) {
         credito.pagos.push(item);
     }
 
-    credito.saldoPendiente = Math.max(0, Number(credito.saldoPendiente) - montoPagadoNum);
+    const saldoTotalBase = Number(credito.saldoTotal) || ((Number(credito.pagoPactado) || 0) * (Number(credito.semanas) || 16));
+    credito.saldoPendiente = Math.max(0, saldoTotalBase - acumuladoPagado);
     credito.semanaActual = calcularSemanaActualMagico(credito.fechaPrimerPago, fechaPagoObj);
 
     if (credito.saldoPendiente <= 0) {
@@ -473,11 +506,16 @@ exports.obtenerCreditosMagicos = async (req, res) => {
             query.estado = req.query.estado;
         }
 
+        const toObjectIds = (setOrArr) => Array.from(setOrArr || [])
+            .filter(id => mongoose.Types.ObjectId.isValid(id))
+            .map(id => new mongoose.Types.ObjectId(id));
+
         if (['admin', 'superadmin', 'lector', 'gerencia'].includes(rolNorm)) {
             if (req.query.coordinacion && req.query.coordinacion !== 'todas') {
                 const ctx = await obtenerContextoCoordinacion(req.query.coordinacion);
-                if (ctx.coordIds.length > 0) {
-                    query.coordinacion = { $in: ctx.coordIds };
+                const coordIds = toObjectIds(ctx.coordIdsSet);
+                if (coordIds.length > 0) {
+                    query.coordinacion = { $in: coordIds };
                 }
             }
             if (req.query.asesor && req.query.asesor !== 'todos' && mongoose.Types.ObjectId.isValid(req.query.asesor)) {
@@ -485,15 +523,19 @@ exports.obtenerCreditosMagicos = async (req, res) => {
             }
         } else if (['coordinador', 'master'].includes(rolNorm)) {
             const ctx = await obtenerContextoCoordinacion(user);
-            if (ctx.grupoIds.length > 0) {
-                query.$or = [
-                    { coordinacion: { $in: ctx.coordIds } },
-                    { grupo: { $in: ctx.grupoIds } },
-                    { asesor: { $in: ctx.asesorIds } }
-                ];
+            const coordIds = toObjectIds(ctx.coordIdsSet);
+            const grupoIds = toObjectIds(ctx.grupoIdsSet);
+            const asesorIds = toObjectIds(ctx.asesorIdsSet);
+            const orConds = [];
+            if (coordIds.length > 0) orConds.push({ coordinacion: { $in: coordIds } });
+            if (grupoIds.length > 0) orConds.push({ grupo: { $in: grupoIds } });
+            if (asesorIds.length > 0) orConds.push({ asesor: { $in: asesorIds } });
+
+            if (orConds.length > 0) {
+                query.$or = orConds;
             } else {
                 const userId = extraerIdStr(user.id || user._id);
-                if (userId) query.asesor = userId;
+                if (userId && mongoose.Types.ObjectId.isValid(userId)) query.asesor = userId;
             }
             if (req.query.asesor && req.query.asesor !== 'todos' && mongoose.Types.ObjectId.isValid(req.query.asesor)) {
                 query.asesor = req.query.asesor;
@@ -522,21 +564,40 @@ exports.obtenerCreditosMagicos = async (req, res) => {
         const hoy = new Date();
         const opsBulk = [];
         for (const c of creditos) {
+            const { totalPagado, saldoCalculado } = calcularSaldoRealMagico(c);
+            c.totalPagado = totalPagado;
+
+            const updateFields = {};
+            if (c.estado !== 'Cancelado') {
+                if (Number(c.saldoPendiente) !== saldoCalculado) {
+                    c.saldoPendiente = saldoCalculado;
+                    updateFields.saldoPendiente = saldoCalculado;
+                }
+                if (saldoCalculado <= 0 && c.estado !== 'Liquidado') {
+                    c.estado = 'Liquidado';
+                    updateFields.estado = 'Liquidado';
+                }
+            }
+
             if (c.estado === 'Activo' && c.fechaPrimerPago) {
                 const semCalc = calcularSemanaActualMagico(c.fechaPrimerPago, hoy);
                 if (c.semanaActual !== semCalc) {
                     c.semanaActual = semCalc;
-                    opsBulk.push({
-                        updateOne: {
-                            filter: { _id: c._id },
-                            update: { semanaActual: semCalc }
-                        }
-                    });
+                    updateFields.semanaActual = semCalc;
                 }
+            }
+
+            if (Object.keys(updateFields).length > 0) {
+                opsBulk.push({
+                    updateOne: {
+                        filter: { _id: c._id },
+                        update: updateFields
+                    }
+                });
             }
         }
         if (opsBulk.length > 0) {
-            CreditoMagico.bulkWrite(opsBulk).catch(err => console.error('Error actualizando semanas mágicos:', err));
+            CreditoMagico.bulkWrite(opsBulk).catch(err => console.error('Error actualizando créditos mágicos:', err));
         }
 
         res.json({ ok: true, creditos });
@@ -579,11 +640,43 @@ exports.obtenerHojaGrupoMagicos = async (req, res) => {
             .lean();
 
         const hoy = new Date();
+        const opsBulk = [];
         creditos.forEach(c => {
+            const { totalPagado, saldoCalculado } = calcularSaldoRealMagico(c);
+            c.totalPagado = totalPagado;
+
+            const updateFields = {};
+            if (c.estado !== 'Cancelado') {
+                if (Number(c.saldoPendiente) !== saldoCalculado) {
+                    c.saldoPendiente = saldoCalculado;
+                    updateFields.saldoPendiente = saldoCalculado;
+                }
+                if (saldoCalculado <= 0 && c.estado !== 'Liquidado') {
+                    c.estado = 'Liquidado';
+                    updateFields.estado = 'Liquidado';
+                }
+            }
+
             if (c.estado === 'Activo' && c.fechaPrimerPago) {
-                c.semanaActual = calcularSemanaActualMagico(c.fechaPrimerPago, hoy);
+                const semCalc = calcularSemanaActualMagico(c.fechaPrimerPago, hoy);
+                if (c.semanaActual !== semCalc) {
+                    c.semanaActual = semCalc;
+                    updateFields.semanaActual = semCalc;
+                }
+            }
+
+            if (Object.keys(updateFields).length > 0) {
+                opsBulk.push({
+                    updateOne: {
+                        filter: { _id: c._id },
+                        update: updateFields
+                    }
+                });
             }
         });
+        if (opsBulk.length > 0) {
+            CreditoMagico.bulkWrite(opsBulk).catch(err => console.error('Error actualizando hoja mágicos:', err));
+        }
 
         res.json({
             ok: true,
@@ -616,12 +709,27 @@ exports.obtenerCreditoMagicoPorId = async (req, res) => {
             return res.status(404).json({ ok: false, msg: 'Crédito mágico no encontrado' });
         }
 
+        const { saldoCalculado } = calcularSaldoRealMagico(credito);
+        let huboCambio = false;
+        if (credito.estado !== 'Cancelado') {
+            if (Number(credito.saldoPendiente) !== saldoCalculado) {
+                credito.saldoPendiente = saldoCalculado;
+                huboCambio = true;
+            }
+            if (saldoCalculado <= 0 && credito.estado !== 'Liquidado') {
+                credito.estado = 'Liquidado';
+                huboCambio = true;
+            }
+        }
         if (credito.estado === 'Activo' && credito.fechaPrimerPago) {
             const semCalc = calcularSemanaActualMagico(credito.fechaPrimerPago);
             if (credito.semanaActual !== semCalc) {
                 credito.semanaActual = semCalc;
-                await credito.save();
+                huboCambio = true;
             }
+        }
+        if (huboCambio) {
+            await credito.save();
         }
 
         res.json({ ok: true, credito });

@@ -13,3 +13,15 @@
 [2026-11-27 16:53:13.222] [ERROR] [Usuario: Maria C | Rol: asesor | ID: 69d66ee16628afe1254d5fca | IP: 127.0.0.1] [ACCION: OBTENER_CREDITOS_ERROR] Error: certificate has expired
 [2026-11-27 17:11:46.130] [ERROR] [Usuario: ANONIMO/SIN_TOKEN | IP: 127.0.0.1] POST /api/users/login -> Status: 500 (30139ms)
 [2026-11-27 17:13:18.723] [ERROR] [Usuario: ANONIMO/SIN_TOKEN | IP: 127.0.0.1] POST /api/users/login -> Status: 500 (10029ms)
+[2026-11-27 19:07:35.191] [ERROR] [Usuario: admin | Rol: admin | ID: 69a0ad50508277d4570c36d2 | IP: 127.0.0.1] [ACCION: CREAR_CREDITOS_MAGICOS_ERROR] Error: CreditoMagico validation failed: campanaMes: `11` is not a valid enum value for path `campanaMes`.
+[2026-11-27 19:07:35.208] [ERROR] [Usuario: admin | Rol: admin | ID: 69a0ad50508277d4570c36d2 | IP: 127.0.0.1] POST /api/magicos -> Status: 500 (2568ms)
+[2026-11-27 21:10:53.976] [HTTP] [Usuario: ANONIMO/SIN_TOKEN | IP: 127.0.0.1] POST /api/users/login -> Status: 200 (389ms)
+[2026-11-27 21:12:21.159] [HTTP] [Usuario: ANONIMO/SIN_TOKEN | IP: 127.0.0.1] POST /api/users/login -> Status: 200 (232ms)
+[2026-11-27 21:12:22.288] [ERROR] [Usuario: Test COP | Rol: coordinador | ID: 6ad7fea2d62d60af4d9d31f0 | IP: 127.0.0.1] [ACCION: OBTENER_MAGICOS_ERROR] Error: Cannot read properties of undefined (reading 'length')
+[2026-11-27 21:18:36.175] [ERROR] [Usuario: Test COP | Rol: coordinador | ID: 6ad7fea2d62d60af4d9d31f0 | IP: 127.0.0.1] [ACCION: OBTENER_MAGICOS_ERROR] Error: Cannot read properties of undefined (reading 'length')
+[2026-11-27 21:18:45.656] [HTTP] [Usuario: ANONIMO/SIN_TOKEN | IP: 127.0.0.1] POST /api/users/login -> Status: 200 (2667ms)
+[2026-11-27 21:19:48.474] [HTTP] [Usuario: ANONIMO/SIN_TOKEN | IP: 127.0.0.1] POST /api/users/login -> Status: 200 (1517ms)
+[2026-11-27 21:59:25.679] [ERROR] [Usuario: admin | Rol: admin | ID: 69a0ad50508277d4570c36d2 | IP: Desconocida] [ACCION: GET_GRUPOS_ERROR] Error: getaddrinfo ENOTFOUND ac-opm1wqn-shard-00-00.kaydypd.mongodb.net
+[2026-11-27 21:59:25.954] [ERROR] [Usuario: admin | Rol: admin | ID: 69a0ad50508277d4570c36d2 | IP: Desconocida] [ACCION: GET_CLIENTES_ERROR] Error: getaddrinfo ENOTFOUND ac-opm1wqn-shard-00-00.kaydypd.mongodb.net
+[2026-11-27 23:32:13.199] [HTTP] [Usuario: ANONIMO/SIN_TOKEN | IP: 127.0.0.1] POST /api/users/login -> Status: 200 (331ms)
+[2026-11-27 23:32:14.463] [ERROR] [Usuario: Test COP | Rol: coordinador | ID: 6ad7fea2d62d60af4d9d31f0 | IP: 127.0.0.1] [ACCION: OBTENER_MAGICOS_ERROR] Error: Cannot read properties of undefined (reading 'length')

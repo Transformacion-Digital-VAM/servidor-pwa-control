@@ -1,0 +1,13 @@
+[2026-12-14 19:14:37.409] [ERROR] [Usuario: Maria C | Rol: asesor | ID: 69d66ee16628afe1254d5fca | IP: 127.0.0.1] [ACCION: REGISTRAR_PAGO_MAGICO_ERROR] Error: Pago duplicado detectado en los últimos 30 segundos para este integrante. | DETALLES: {"id":"6b0f1b4e5ea625ff4c551505","body":{"fechaPago":"2026-12-21","pagoSolidario":false,"metodoPago":"EFECTIVO","numeroRecibo":"45332","ubicacion":{"latitud":21.153645895175348,"longitud":-100.93201508877542},"montoPagado":385,"efectivoCredito":385,"transferenciaCredito":0,"depositoCredito":0,"tarjetaCredito":0}} | STACK: Error: Pago duplicado detectado en los últimos 30 segundos para este integrante.
+    at aplicarPagoACreditoMagico (C:\Proyectos\pwa-hdcd\servidor-pwa-control\controllers\magico.controller.js:240:21)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async exports.registrarPagoMagico (C:\Proyectos\pwa-hdcd\servidor-pwa-control\controllers\magico.controller.js:650:29)
+[2026-12-14 20:38:51.610] [ERROR] [Usuario: ANONIMO/SIN_TOKEN | IP: 127.0.0.1] [ACCION: GENERAR_HOJA_MAGICOS_ERROR] Error: rol is not defined | DETALLES: {"grupoId":"6aedf9c20376122be84d46e2"} | STACK: ReferenceError: rol is not defined
+    at exports.generarHojaControlMagicos (C:\Proyectos\pwa-hdcd\servidor-pwa-control\controllers\magicoHControl.controller.js:460:10)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+[2026-12-14 20:38:54.647] [ERROR] [Usuario: ANONIMO/SIN_TOKEN | IP: 127.0.0.1] [ACCION: GENERAR_HOJA_MAGICOS_ERROR] Error: rol is not defined | DETALLES: {"grupoId":"6aedf9c20376122be84d46e2"} | STACK: ReferenceError: rol is not defined
+    at exports.generarHojaControlMagicos (C:\Proyectos\pwa-hdcd\servidor-pwa-control\controllers\magicoHControl.controller.js:460:10)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+[2026-12-14 20:41:22.905] [ERROR] [Usuario: ANONIMO/SIN_TOKEN | IP: 127.0.0.1] [ACCION: GENERAR_HOJA_MAGICOS_ERROR] Error: rol is not defined | DETALLES: {"grupoId":"6aedf9c20376122be84d46e2"} | STACK: ReferenceError: rol is not defined
+    at exports.generarHojaControlMagicos (C:\Proyectos\pwa-hdcd\servidor-pwa-control\controllers\magicoHControl.controller.js:460:10)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)

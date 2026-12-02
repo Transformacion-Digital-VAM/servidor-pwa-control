@@ -6,9 +6,8 @@ const CreditoMagico = require('../models/CreditoMagico');
 const { normalizarTexto, extraerIdStr } = require('./coordinacionHelper');
 
 const CAMPANAS_VALIDAS = [4, 9, 12]; // Abril, Septiembre, Diciembre
-// Habilitado temporalmente para pruebas fuera de mes de campaña (cambiar a false para producción)
 const MODO_PRUEBAS_CAMPANA = process.env.MAGICOS_MODO_PRUEBAS
-    ? process.env.MAGICOS_MODO_PRUEBAS === 'true'
+    ? process.env.MAGICOS_MODO_PRUEBAS === 'false'
     : true;
 
 const NOMBRES_MESES = {

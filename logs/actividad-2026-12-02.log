@@ -4,3 +4,6 @@
 [2026-12-02 23:47:02.913] [ERROR] [Usuario: admin | Rol: admin | ID: 69a0ad50508277d4570c36d2 | IP: Desconocida] [ACCION: GET_MIEMBROS_ERROR] Error: Invalid string length
 [2026-12-02 23:50:51.424] [ERROR] [Usuario: admin | Rol: admin | ID: 69a0ad50508277d4570c36d2 | IP: Desconocida] [ACCION: GET_MIEMBROS_ERROR] Error: Invalid string length
 [2026-12-02 23:54:25.499] [ERROR] [Usuario: admin | Rol: admin | ID: 69a0ad50508277d4570c36d2 | IP: Desconocida] [ACCION: GET_MIEMBROS_ERROR] Error: Invalid string length
+[2026-12-02 15:11:26.996] [HTTP] [Usuario: ANONIMO/SIN_TOKEN | IP: 127.0.0.1] POST /api/users/login -> Status: 200 (494ms)
+[2026-12-02 15:38:53.203] [EXITO] [Usuario: admin | Rol: admin | ID: 69a0ad50508277d4570c36d2 | IP: 127.0.0.1] [ACCION: CREAR_CREDITOS_MAGICOS] Se registraron 1 crédito(s) mágico(s) para el grupo CORAZONES (Campaña 2026-12) | DATOS_ENTRADA: {"grupoId":"6aeb582fd25ce16089606202","campanaClave":"2026-12","cantidad":1,"ids":["6b103b8dbda848efa34a709b"]} | RESULTADO: OK
+[2026-12-02 15:38:59.909] [HTTP] [Usuario: admin | Rol: admin | ID: 69a0ad50508277d4570c36d2 | IP: 127.0.0.1] POST /api/magicos -> Status: 201 (9344ms)

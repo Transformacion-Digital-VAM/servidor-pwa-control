@@ -1,0 +1,5 @@
+[2026-12-21 19:13:21.419] [EXITO] [Usuario: Maria C | Rol: asesor | ID: 69d66ee16628afe1254d5fca | IP: 127.0.0.1] [ACCION: REGISTRAR_PAGO_MAGICO] Pago $385 registrado a Crédito Mágico 6b0f1b4e5ea625ff4c551505 (Recibo #543212) | DATOS_ENTRADA: {"creditoId":"6b0f1b4e5ea625ff4c551505","montoPagado":385,"saldoPendiente":5390} | RESULTADO: OK
+[2026-12-21 19:13:21.422] [HTTP] [Usuario: Maria C | Rol: asesor | ID: 69d66ee16628afe1254d5fca | IP: 127.0.0.1] POST /api/magicos/6b0f1b4e5ea625ff4c551505/pagos -> Status: 200 (334ms)
+[2026-12-21 19:13:21.431] [EXITO] [Usuario: Maria C | Rol: asesor | ID: 69d66ee16628afe1254d5fca | IP: 127.0.0.1] [ACCION: REGISTRAR_PAGO_MAGICO] Pago $231 registrado a Crédito Mágico 6b0f1b4e5ea625ff4c551506 (Recibo #543212) | DATOS_ENTRADA: {"creditoId":"6b0f1b4e5ea625ff4c551506","montoPagado":231,"saldoPendiente":3465} | RESULTADO: OK
+[2026-12-21 19:13:21.445] [HTTP] [Usuario: Maria C | Rol: asesor | ID: 69d66ee16628afe1254d5fca | IP: 127.0.0.1] POST /api/magicos/6b0f1b4e5ea625ff4c551506/pagos -> Status: 200 (350ms)
+[2026-12-21 19:13:31.815] [HTTP] [Usuario: ANONIMO/SIN_TOKEN | IP: 127.0.0.1] POST /api/users/login -> Status: 200 (216ms)
