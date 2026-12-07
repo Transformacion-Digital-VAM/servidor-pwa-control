@@ -507,9 +507,11 @@ exports.obtenerCreditos = async (req, res) => {
                 justificacionCancelacion: 1,
                 fechaCancelacion: 1,
                 garantia: 1,
+                ahorro: 1,
                 'pagos.numeroPago': 1,
                 'pagos.fechaPago': 1,
                 'pagos.montoPagado': 1,
+                'pagos.montoAhorro': 1,
                 'pagos.montoSolidario': 1,
                 'pagos.pagoSolidario': 1,
                 'pagos.quienPrestoSolidario': 1,
@@ -1986,13 +1988,17 @@ function consolidarPagosIndividual(pagos = []) {
         visitados.add(i);
 
         const fecha1 = p1.fechaPago ? new Date(p1.fechaPago) : null;
-        const recibo1 = p1.numeroRecibo ? Number(p1.numeroRecibo) : null;
+        const recibo1 = p1.numeroRecibo !== undefined && p1.numeroRecibo !== null && String(p1.numeroRecibo).trim() !== ''
+            ? String(p1.numeroRecibo).trim()
+            : null;
 
-        if (recibo1 && recibo1 > 0 && fecha1) {
+        if (recibo1 && fecha1) {
             for (let j = i + 1; j < pagos.length; j++) {
                 if (visitados.has(j)) continue;
                 const p2 = pagos[j];
-                const recibo2 = p2.numeroRecibo ? Number(p2.numeroRecibo) : null;
+                const recibo2 = p2.numeroRecibo !== undefined && p2.numeroRecibo !== null && String(p2.numeroRecibo).trim() !== ''
+                    ? String(p2.numeroRecibo).trim()
+                    : null;
                 const fecha2 = p2.fechaPago ? new Date(p2.fechaPago) : null;
 
                 if (recibo1 === recibo2 && fecha2) {

@@ -1,0 +1,7 @@
+[2026-12-04 18:12:26.084] [EXITO] [Usuario: admin | Rol: admin | ID: 69a0ad50508277d4570c36d2 | IP: 127.0.0.1] [ACCION: CREAR_CREDITOS_MAGICOS] Se registraron 1 crédito(s) mágico(s) para el grupo GLORIA2 (Campaña 2026-12) | DATOS_ENTRADA: {"grupoId":"6b12f07d6f49554bfb130f20","campanaClave":"2026-12","cantidad":1,"ids":["6b130289668af46468cb79fd"]} | RESULTADO: OK
+[2026-12-04 18:12:26.109] [HTTP] [Usuario: admin | Rol: admin | ID: 69a0ad50508277d4570c36d2 | IP: 127.0.0.1] POST /api/magicos -> Status: 201 (1288ms)
+[2026-12-04 23:54:10.048] [ERROR] [Usuario: admin | Rol: admin | ID: 69a0ad50508277d4570c36d2 | IP: Desconocida] [ACCION: GET_GRUPOS_ERROR] Error: getaddrinfo ENOTFOUND ac-opm1wqn-shard-00-00.kaydypd.mongodb.net
+[2026-12-04 23:54:10.178] [ERROR] [Usuario: admin | Rol: admin | ID: 69a0ad50508277d4570c36d2 | IP: Desconocida] [ACCION: GET_MIEMBROS_ERROR] Error: getaddrinfo ENOTFOUND ac-opm1wqn-shard-00-00.kaydypd.mongodb.net
+[2026-12-04 23:54:10.267] [ERROR] [Usuario: admin | Rol: admin | ID: 69a0ad50508277d4570c36d2 | IP: Desconocida] [ACCION: OBTENER_CREDITOS_ERROR] Error: getaddrinfo ENOTFOUND ac-opm1wqn-shard-00-00.kaydypd.mongodb.net
+[2026-12-05 05:16:11.983] [HTTP] [Usuario: ANONIMO/SIN_TOKEN | IP: 127.0.0.1] POST /api/users/login -> Status: 200 (1314ms)
+[2026-12-05 05:48:24.686] [HTTP] [Usuario: ANONIMO/SIN_TOKEN | IP: 127.0.0.1] POST /api/users/login -> Status: 200 (250ms)

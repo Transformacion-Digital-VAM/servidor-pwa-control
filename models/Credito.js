@@ -116,7 +116,7 @@ const creditoSchema = new mongoose.Schema({
         // 4. APLICACIÓN DE GARANTÍA (monto tomado de la garantía para liquidar)
         aplicaGarantia: { type: Boolean, default: false },
         montoGarantia: { type: Number, default: 0 },
-        numeroRecibo: { type: Number, required: false },
+        numeroRecibo: { type: String, required: false },
         ubicacion: {
             latitud: { type: Number, required: false },
             longitud: { type: Number, required: false }

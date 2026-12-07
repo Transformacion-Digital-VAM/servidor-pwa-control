@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 const Coordinacion = require('../models/Coordinacion');
 const User = require('../models/User');
-const { normalizarRol, extraerIdStr, normalizarTexto, obtenerContextoCoordinacion } = require('../helpers/coordinacionHelper');
+const { normalizarRol, extraerIdStr, normalizarTexto, obtenerSiglasRecibo, obtenerContextoCoordinacion } = require('../helpers/coordinacionHelper');
 
 // Obtener todas las coordinaciones
 exports.obtenerCoordinacion = async (req, res) => {
@@ -10,9 +10,15 @@ exports.obtenerCoordinacion = async (req, res) => {
             nombre: 1,
             municipio: 1,
             coordinador: 1,
+            siglasRecibo: 1,
         }).lean();
 
-        res.json(coordinaciones);
+        const resultado = coordinaciones.map(c => ({
+            ...c,
+            siglasRecibo: obtenerSiglasRecibo(c)
+        }));
+
+        res.json(resultado);
     } catch (error) {
         console.log(error);
         res.status(500).send('Error');
@@ -22,13 +28,14 @@ exports.obtenerCoordinacion = async (req, res) => {
 // Crear una coordinación
 exports.crearCoordinacion = async (req, res) => {
     try {
-        const { nombre, municipio, ejecutivas, coordinador } = req.body;
+        const { nombre, municipio, ejecutivas, coordinador, siglasRecibo } = req.body;
 
         const nuevaCoordinacion = new Coordinacion({
             nombre,
             municipio,
             ejecutivas,
             coordinador,
+            siglasRecibo: siglasRecibo ? obtenerSiglasRecibo({ siglasRecibo }) : obtenerSiglasRecibo({ nombre, municipio }),
         });
 
         await nuevaCoordinacion.save();
@@ -48,9 +55,13 @@ exports.crearCoordinacion = async (req, res) => {
  * Hidrata el campo coordinacion sin perder el ID original ni el nombre si fue guardado como string.
  */
 async function hidratarCoordinacionUsuarios(usuarios) {
-    const coordinaciones = await Coordinacion.find({}, { nombre: 1, municipio: 1 }).lean();
-    const coordMapById = new Map(coordinaciones.map(c => [String(c._id), c]));
-    const coordMapByName = new Map(coordinaciones.map(c => [normalizarTexto(c.nombre), c]));
+    const coordinaciones = await Coordinacion.find({}, { nombre: 1, municipio: 1, siglasRecibo: 1 }).lean();
+    const coordinacionesConSiglas = coordinaciones.map(c => ({
+        ...c,
+        siglasRecibo: obtenerSiglasRecibo(c)
+    }));
+    const coordMapById = new Map(coordinacionesConSiglas.map(c => [String(c._id), c]));
+    const coordMapByName = new Map(coordinacionesConSiglas.map(c => [normalizarTexto(c.nombre), c]));
 
     return usuarios.map(u => {
         const rawCoordId = extraerIdStr(u.coordinacion);

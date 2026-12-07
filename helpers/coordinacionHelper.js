@@ -275,10 +275,66 @@ async function buildFiltroCoordinacion(coordId, specificAsesor = null, extraUser
     return orConditions.length > 0 ? { $or: orConditions } : {};
 }
 
+/**
+ * Obtiene las siglas de recibo por coordinación (usa `siglasRecibo` si existe en BD
+ * o aplica el catálogo oficial por nombre normalizado).
+ */
+function obtenerSiglasRecibo(coordinacion) {
+    if (!coordinacion) return '';
+
+    if (typeof coordinacion === 'object' && coordinacion.siglasRecibo) {
+        const s = String(coordinacion.siglasRecibo).trim().toUpperCase();
+        if (s) return s.endsWith('-') ? s : `${s}-`;
+    }
+
+    const raw = typeof coordinacion === 'object'
+        ? (coordinacion.nombre || coordinacion.municipio || '')
+        : String(coordinacion);
+    const norm = normalizarTexto(raw);
+    if (!norm) return '';
+
+    if (norm.includes('corazon')) return 'SDU-';
+    if (norm.includes('lealtad')) return 'SMA-';
+    if (norm.includes('experiencias')) return 'DHEXP-';
+    if (norm.includes('sinergia')) return 'DHSING-';
+    if (norm.includes('mejorando familias')) return 'SLPZ-';
+    if (norm.includes('cumpliendo suenos')) return 'VIC-';
+    if (norm.includes('queretaro')) return 'QRO-';
+    if (norm.includes('test')) return 'TEST-';
+
+    return '';
+}
+
+/**
+ * Formatea un número de recibo asegurando que lleve el prefijo de la coordinación
+ * sin duplicarlo si ya lo incluye.
+ */
+function formatearNumeroReciboConSiglas(numeroRecibo, coordinacion) {
+    if (numeroRecibo === undefined || numeroRecibo === null) return null;
+    const raw = String(numeroRecibo).trim();
+    if (!raw) return null;
+
+    const siglas = obtenerSiglasRecibo(coordinacion);
+    if (!siglas) return raw;
+
+    if (raw.toUpperCase().startsWith(siglas.toUpperCase())) {
+        return `${siglas}${raw.slice(siglas.length).trim()}`;
+    }
+
+    // Si el valor contiene solo dígitos, anteponer las siglas
+    if (/^\d+$/.test(raw)) {
+        return `${siglas}${raw}`;
+    }
+
+    return raw;
+}
+
 module.exports = {
     normalizarRol,
     extraerIdStr,
     normalizarTexto,
+    obtenerSiglasRecibo,
+    formatearNumeroReciboConSiglas,
     obtenerCoordinacionId,
     obtenerContextoCoordinacion,
     getAsesoresDeCoordinacion,
