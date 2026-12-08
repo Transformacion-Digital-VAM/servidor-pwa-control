@@ -208,6 +208,11 @@ exports.crearCredito = async (req, res) => {
             query.miembro = miembro;
         }
 
+        const rawEstadoGrupo = req.body.estadoGrupo ? String(req.body.estadoGrupo).trim().toUpperCase().replace(/\./g, '') : '';
+        const estadoGrupoFinal = ['CC', 'R', '8S'].includes(rawEstadoGrupo)
+            ? rawEstadoGrupo
+            : (['CC', 'R', '8S'].includes(tipoCredito) ? tipoCredito : undefined);
+
         const dataToSave = {
             cliente: tipoCredito === 'Individual' ? cliente : null,
             semanas: numSemanas,
@@ -226,6 +231,8 @@ exports.crearCredito = async (req, res) => {
             garantiaPredial: req.body.garantiaPredial || '',
             equivalenciaMeses: meses,
             grupoOpcional: req.body.grupoOpcional || '',
+            ...(estadoGrupoFinal ? { estadoGrupo: estadoGrupoFinal } : {}),
+            esRefill: Boolean(req.body.esRefill === true || req.body.esRefill === 'true' || tipoCredito === 'R' || estadoGrupoFinal === 'R'),
             semanaActual: req.body.semanaActual || calcularSemanaActual(fechaPrimerPago, frecFinal)
         };
 
@@ -1137,7 +1144,13 @@ exports.registrarPago = async (req, res) => {
                         logWarn(req, 'SOLIDARIO_MULTIPLE_DUPLICADO_OMITIDO', `Pago solidario duplicado omitido para miembro beneficiario ${bId}`, { bMonto, metodoPago });
                         continue;
                     }
-                    const numeroPagoB = (creditoDestino.pagos || []).length + 1;
+                    const semCalculadaDestino = Number(calcularSemanaActual(
+                        creditoDestino.fechaPrimerPago,
+                        creditoDestino.frecuenciaPago || 'Semanal',
+                        fechaPagoObj
+                    )) || 1;
+                    const maxSemDestino = Number(creditoDestino.semanas) || 16;
+                    const numeroPagoB = Math.min(maxSemDestino, Math.max(1, semCalculadaDestino));
                     const nuevoPagoDestino = {
                         numeroPago: numeroPagoB,
                         montoPagado: 0,
@@ -1188,7 +1201,14 @@ exports.registrarPago = async (req, res) => {
                 }
             }
 
-            const numeroPagoOrigen = (creditoOrigen.pagos || []).length + 1;
+            const fechaPagoOrigenObj = fechaPago ? new Date(fechaPago) : new Date();
+            const semCalculadaOrigen = Number(calcularSemanaActual(
+                creditoOrigen.fechaPrimerPago,
+                creditoOrigen.frecuenciaPago || 'Semanal',
+                fechaPagoOrigenObj
+            )) || 1;
+            const maxSemOrigen = Number(creditoOrigen.semanas) || 16;
+            const numeroPagoOrigen = Math.min(maxSemOrigen, Math.max(1, semCalculadaOrigen));
             const pagoMaster = {
                 numeroPago: numeroPagoOrigen,
                 montoPagado: 0,

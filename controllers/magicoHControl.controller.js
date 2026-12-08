@@ -617,7 +617,7 @@ exports.generarHojaControlMagicos = async (req, res) => {
         <body>
 
             <div class="barra-acciones">
-                <span class="titulo-barra">${esModoImprimir ? 'Imprimir' : 'Vista Previa'} - Hoja de Control Mágicos: <strong>${nombreGrupo}</strong></span>
+                <span class="titulo-barra">${esModoImprimir ? 'Imprimir' : 'Vista Previa'} (${tipoHoja === 'vacia' ? 'Hoja Vacía' : 'Hoja Llena'}) - Hoja de Control Mágicos: <strong>${nombreGrupo}</strong></span>
                 <div class="acciones-botones">
                     ${esModoImprimir ? `
                     <button type="button" class="btn-accion" onclick="window.print()">

@@ -1927,6 +1927,7 @@ exports.generarHojaControlIndividual = async (req, res) => {
                 let foundPayment = false;
                 let fechaPagoRealStr = '';
                 let metodoPagoRealStr = '';
+                let colorPago = '#2563eb'; // Azul: al corriente o adelanto
                 if (pagosProcesados && pagosProcesados.length > 0) {
                     const pagosSemana = pagosProcesados.filter(p => p.numeroPago === semanaNumeroActual);
                     if (pagosSemana.length > 0) {
@@ -1953,6 +1954,7 @@ exports.generarHojaControlIndividual = async (req, res) => {
                         try {
                             const ultimoPago = pagosSemana[pagosSemana.length - 1];
                             const rawFecha = ultimoPago ? (ultimoPago.fechaPago || ultimoPago.createdAt || ultimoPago.fecha) : null;
+                            let fechaPagoComparable = null;
                             if (rawFecha) {
                                 const dPago = new Date(rawFecha);
                                 if (!isNaN(dPago.getTime())) {
@@ -1960,7 +1962,22 @@ exports.generarHojaControlIndividual = async (req, res) => {
                                     fechaPagoRealStr = dPago.toLocaleDateString('es-MX', {
                                         day: '2-digit', month: '2-digit'
                                     });
+                                    fechaPagoComparable = new Date(dPago);
+                                    fechaPagoComparable.setHours(0, 0, 0, 0);
                                 }
+                            }
+
+                            // Regla de colores: atraso rojo (#b91c1c), al corriente o adelanto azul (#2563eb)
+                            const tieneAtraso = pagosSemana.some(p => p.esAtraso === true);
+                            const todosAdelanto = pagosSemana.every(p => p.esAdelanto === true);
+                            if (tieneAtraso) {
+                                colorPago = '#b91c1c';
+                            } else if (todosAdelanto) {
+                                colorPago = '#2563eb';
+                            } else if (fechaPagoComparable) {
+                                const fechaProgramadaComp = new Date(nueva);
+                                fechaProgramadaComp.setHours(0, 0, 0, 0);
+                                colorPago = fechaPagoComparable > fechaProgramadaComp ? '#b91c1c' : '#2563eb';
                             }
 
                             const siglasList = [];
@@ -1986,6 +2003,7 @@ exports.generarHojaControlIndividual = async (req, res) => {
                     fecha: fechaStr,
                     fechaPagoReal: fechaPagoRealStr,
                     metodoPago: metodoPagoRealStr,
+                    colorPago,
                     saldoInicial: saldoInicialRow,
                     pago: (llena && foundPayment) ? pagoReal : (llena ? 0 : pagoPactado),
                     saldoFinal: saldoFinalRow,
@@ -2010,12 +2028,13 @@ exports.generarHojaControlIndividual = async (req, res) => {
 
             const siCell = si ? `<div class="align-money"><span>$</span> <span>${si}</span></div>` : '';
 
-            let pContent = p;
+            const colorPago = row.colorPago || '#2563eb';
+            let pContent = p ? `<span style="color:${colorPago};">${p}</span>` : '';
             if (row.llena && row.found && row.fechaPagoReal) {
                 const metodoInfo = row.metodoPago ? ` - ${row.metodoPago}` : '';
-                pContent += ` <span style="font-size:8.5px; font-weight:bold; color:#1e3a8a;">(${row.fechaPagoReal}${metodoInfo})</span>`;
+                pContent += ` <span style="font-size:8.5px; font-weight:bold; color:#475569;">(${row.fechaPagoReal}${metodoInfo})</span>`;
             }
-            const pCell = p ? `<div class="align-money"><span>$</span> <span>${pContent}</span></div>` : '';
+            const pCell = p ? `<div class="align-money"><span style="color:${colorPago};">$</span> <span>${pContent}</span></div>` : '';
 
             const sfCell = sf ? `<div class="align-money"><span>$</span> <span>${sf}</span></div>` : '';
 
