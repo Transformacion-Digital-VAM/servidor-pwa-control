@@ -164,28 +164,33 @@ function distribuirCuotasMagico({
  * Un mismo folio puede repetirse en créditos mágicos del MISMO grupo en el MISMO día,
  * pero no puede usarse en otro grupo ni en otra fecha distinta.
  */
-async function validarReciboUnicoGrupo(grupoId, numeroRecibo, fechaPagoObj) {
+/**
+ * Valida que el número de recibo (con sus siglas de coordinación) no pertenezca a otro grupo.
+ * Dentro del mismo grupo sí se puede reutilizar el folio (mismo día, más tarde o días posteriores),
+ * y en otra coordinación las siglas (SMA-, SLPZ-, etc.) actúan como diferenciador.
+ */
+async function validarReciboUnicoGrupo(grupoId, numeroRecibo, _fechaPagoObj) {
     if (numeroRecibo === undefined || numeroRecibo === null || String(numeroRecibo).trim() === '') {
         return { valido: true };
     }
     const reciboStr = String(numeroRecibo).trim();
-    const fechaDiaStr = fechaPagoObj.toISOString().split('T')[0];
+    const reciboNorm = reciboStr.toUpperCase();
 
     const conflictos = await CreditoMagico.find({
-        'pagos.numeroRecibo': reciboStr
+        'pagos.numeroRecibo': new RegExp(`^${reciboStr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
     })
-        .select('grupo pagos.numeroRecibo pagos.fechaPago')
+        .select('grupo pagos.numeroRecibo')
         .lean();
 
     for (const c of conflictos) {
         const esMismoGrupo = String(c.grupo) === String(grupoId);
+        if (esMismoGrupo) continue;
+
         for (const p of (c.pagos || [])) {
-            if (String(p.numeroRecibo || '').trim() !== reciboStr) continue;
-            const pDia = p.fechaPago ? new Date(p.fechaPago).toISOString().split('T')[0] : '';
-            if (!esMismoGrupo || pDia !== fechaDiaStr) {
+            if (String(p.numeroRecibo || '').trim().toUpperCase() === reciboNorm) {
                 return {
                     valido: false,
-                    mensaje: `El número de recibo "${reciboStr}" ya fue utilizado en otro grupo o en una fecha distinta.`
+                    mensaje: `El número de recibo "${reciboStr}" ya fue utilizado en otro grupo.`
                 };
             }
         }
