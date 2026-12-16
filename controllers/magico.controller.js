@@ -99,64 +99,15 @@ function distribuirCuotasMagico({
         return [construirItemPago(numPago, false, false, montoPagadoNum)];
     }
 
-    const pagadoPorSemana = {};
-    for (const p of pagosExistentes) {
-        const num = Number(p.numeroPago) || 1;
-        pagadoPorSemana[num] = (pagadoPorSemana[num] || 0) + (Number(p.montoPagado) || 0);
-    }
+    const totalPagadoAnterior = pagosExistentes.reduce((sum, p) => sum + (Number(p.montoPagado) || 0), 0);
+    const esperadoHastaSemanaAnterior = Math.max(0, (semanaCalendario - 1) * pagoPactado);
+    const esperadoHastaSemanaActual = semanaCalendario * pagoPactado;
+    const totalPagadoDespues = totalPagadoAnterior + montoPagadoNum;
 
-    const nuevosPagos = [];
-    let restante = montoPagadoNum;
+    const esAdelanto = totalPagadoDespues > esperadoHastaSemanaActual;
+    const esAtraso = !esAdelanto && (totalPagadoAnterior < esperadoHastaSemanaAnterior);
 
-    // 1. Deuda de semanas pasadas
-    let deudaAtrasos = 0;
-    for (let s = 1; s < semanaCalendario; s++) {
-        const pagado = pagadoPorSemana[s] || 0;
-        if (pagado < pagoPactado) {
-            deudaAtrasos += (pagoPactado - pagado);
-        }
-    }
-
-    if (deudaAtrasos > 0 && restante > 0) {
-        let montoAtraso = Math.min(restante, deudaAtrasos);
-        let tempAtraso = montoAtraso;
-        while (tempAtraso > 0) {
-            const montoCuota = Math.min(tempAtraso, pagoPactado);
-            nuevosPagos.push(construirItemPago(semanaCalendario, false, true, montoCuota));
-            tempAtraso -= montoCuota;
-            restante -= montoCuota;
-        }
-    }
-
-    // 2. Cuota de la semana actual
-    const faltaActual = Math.max(0, pagoPactado - (pagadoPorSemana[semanaCalendario] || 0));
-    if (faltaActual > 0 && restante > 0) {
-        const montoActual = Math.min(restante, faltaActual);
-        nuevosPagos.push(construirItemPago(semanaCalendario, false, false, montoActual));
-        restante -= montoActual;
-        pagadoPorSemana[semanaCalendario] = (pagadoPorSemana[semanaCalendario] || 0) + montoActual;
-    }
-
-    // 3. Adelantos para semanas futuras
-    if (restante > 0) {
-        let semanaFutura = semanaCalendario + 1;
-        while (pagadoPorSemana[semanaFutura] && pagadoPorSemana[semanaFutura] >= pagoPactado) {
-            semanaFutura++;
-        }
-        while (restante > 0) {
-            const pagadoFut = pagadoPorSemana[semanaFutura] || 0;
-            const faltaFut = Math.max(0, pagoPactado - pagadoFut);
-            const montoCuota = faltaFut > 0 ? Math.min(restante, faltaFut) : Math.min(restante, pagoPactado);
-            nuevosPagos.push(construirItemPago(semanaFutura, true, false, montoCuota));
-            restante -= montoCuota;
-            pagadoPorSemana[semanaFutura] = (pagadoPorSemana[semanaFutura] || 0) + montoCuota;
-            if (pagadoPorSemana[semanaFutura] >= pagoPactado) {
-                semanaFutura++;
-            }
-        }
-    }
-
-    return nuevosPagos;
+    return [construirItemPago(semanaCalendario, esAdelanto, esAtraso, montoPagadoNum)];
 }
 
 /**
@@ -360,20 +311,13 @@ exports.crearCreditosMagicos = async (req, res) => {
 
         // Verificar elegibilidad integral del grupo y campaña vigente
         const evaluacion = await evaluarElegibilidadGrupo(grupoId);
-        const { grupo, campana, configZona, cupo, integrantes: evaluados } = evaluacion;
+        const { grupo, campana, configZona, integrantes: evaluados } = evaluacion;
 
         if (!campana.enCampana) {
             logWarn(req, 'MAGICO_FUERA_CAMPANA', 'Intento de registro fuera de mes de campaña', { campana, grupoId });
             return res.status(400).json({
                 ok: false,
                 msg: `El registro de Créditos Mágicos solo está habilitado en los meses de campaña (Abril, Septiembre y Diciembre). Mes actual: ${campana.nombreMes || campana.mes}.`
-            });
-        }
-
-        if (listaSolicitudes.length > cupo.disponibles) {
-            return res.status(400).json({
-                ok: false,
-                msg: `El grupo supera el cupo permitido del 30% (${cupo.cupoMaximo} máximo, ${cupo.ocupados} ocupados, ${cupo.disponibles} disponibles).`
             });
         }
 

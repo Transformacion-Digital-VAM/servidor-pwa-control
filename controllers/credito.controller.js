@@ -257,16 +257,26 @@ exports.crearCredito = async (req, res) => {
             { upsert: true, new: true, runValidators: true }
         );
 
-        if (fechaPrimerPago) {
+        if (tipoCredito === 'Individual' && cliente) {
+            const diaExplicito = (req.body.diaPago || req.body.diaVisita || '').toString().trim();
+            if (diaExplicito) {
+                await Cliente.findByIdAndUpdate(cliente, { diaPago: diaExplicito, diaVisita: diaExplicito });
+            } else if (fechaPrimerPago) {
+                const clienteDoc = await Cliente.findById(cliente).select('diaPago diaVisita').lean();
+                const tieneDiaGuardado = Boolean((clienteDoc?.diaPago || clienteDoc?.diaVisita || '').trim());
+                if (!tieneDiaGuardado) {
+                    const diaDetectado = obtenerDiaSemana(fechaPrimerPago);
+                    if (diaDetectado) {
+                        await Cliente.findByIdAndUpdate(cliente, { diaPago: diaDetectado, diaVisita: diaDetectado });
+                    }
+                }
+            }
+        } else if (fechaPrimerPago && miembro) {
             const diaDetectado = obtenerDiaSemana(fechaPrimerPago);
             if (diaDetectado) {
-                if (tipoCredito === 'Individual' && cliente) {
-                    await Cliente.findByIdAndUpdate(cliente, { diaPago: diaDetectado, diaVisita: diaDetectado });
-                } else if (miembro) {
-                    const miembroDoc = await Miembro.findById(miembro).select('grupo').lean();
-                    if (miembroDoc && miembroDoc.grupo) {
-                        await Grupo.findByIdAndUpdate(miembroDoc.grupo, { diaVisita: diaDetectado, diaPago: diaDetectado });
-                    }
+                const miembroDoc = await Miembro.findById(miembro).select('grupo').lean();
+                if (miembroDoc && miembroDoc.grupo) {
+                    await Grupo.findByIdAndUpdate(miembroDoc.grupo, { diaVisita: diaDetectado, diaPago: diaDetectado });
                 }
             }
         }
@@ -751,16 +761,30 @@ exports.actualizarCredito = async (req, res) => {
             });
         }
 
-        if (datosActualizar.fechaPrimerPago || datosActualizar.diaPago) {
-            const diaFinal = datosActualizar.diaPago || (datosActualizar.fechaPrimerPago ? obtenerDiaSemana(datosActualizar.fechaPrimerPago) : undefined);
-            if (diaFinal) {
-                if (creditoActualizado.cliente) {
-                    await Cliente.findByIdAndUpdate(creditoActualizado.cliente, { diaPago: diaFinal, diaVisita: diaFinal });
+        if (datosActualizar.fechaPrimerPago || datosActualizar.diaPago || datosActualizar.diaVisita) {
+            const diaExplicito = (datosActualizar.diaPago || datosActualizar.diaVisita || '').toString().trim();
+            if (creditoActualizado.cliente) {
+                if (diaExplicito) {
+                    await Cliente.findByIdAndUpdate(creditoActualizado.cliente, { diaPago: diaExplicito, diaVisita: diaExplicito });
+                } else if (datosActualizar.fechaPrimerPago) {
+                    const clienteDoc = await Cliente.findById(creditoActualizado.cliente).select('diaPago diaVisita').lean();
+                    const diaActual = (clienteDoc?.diaPago || clienteDoc?.diaVisita || '').trim();
+                    const esSoloDiaSemana = /^(domingo|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado)$/i.test(diaActual);
+                    const esMensual = String(creditoActualizado.frecuenciaPago || '').toLowerCase() === 'mensual';
+                    if ((!diaActual || esSoloDiaSemana) && !esMensual) {
+                        const diaDetectado = obtenerDiaSemana(datosActualizar.fechaPrimerPago);
+                        if (diaDetectado) {
+                            await Cliente.findByIdAndUpdate(creditoActualizado.cliente, { diaPago: diaDetectado, diaVisita: diaDetectado });
+                        }
+                    }
                 }
-                if (creditoActualizado.miembro) {
+            }
+            if (creditoActualizado.miembro) {
+                const diaFinalGrupo = diaExplicito || (datosActualizar.fechaPrimerPago ? obtenerDiaSemana(datosActualizar.fechaPrimerPago) : undefined);
+                if (diaFinalGrupo) {
                     const miembroDoc = await Miembro.findById(creditoActualizado.miembro).select('grupo').lean();
                     if (miembroDoc && miembroDoc.grupo) {
-                        await Grupo.findByIdAndUpdate(miembroDoc.grupo, { diaVisita: diaFinal, diaPago: diaFinal });
+                        await Grupo.findByIdAndUpdate(miembroDoc.grupo, { diaVisita: diaFinalGrupo, diaPago: diaFinalGrupo });
                     }
                 }
             }
@@ -1690,15 +1714,6 @@ function distribuirCuotasPago({
         }];
     }
 
-    const pagadoPorSemana = {};
-    pagosExistentes.forEach(p => {
-        const num = p.numeroPago || 1;
-        const monto = (p.montoPagado || 0) + (p.pagoSolidario && !p.recuperacionSolidario ? (p.montoSolidario || 0) : 0);
-        pagadoPorSemana[num] = (pagadoPorSemana[num] || 0) + monto;
-    });
-
-    const nuevosPagos = [];
-    let restanteCredito = montoCreditoNum;
     let ahorroRestante = montoAhorroNum;
     let efRestante = Number(efectivoCredito) || 0;
     let trRestante = Number(transferenciaCredito) || 0;
@@ -1770,73 +1785,19 @@ function distribuirCuotasPago({
         };
     };
 
-    let deudaAtrasosPasados = 0;
-    for (let s = 1; s < semanaCalendario; s++) {
-        const pagado = pagadoPorSemana[s] || 0;
-        if (pagado < pagoPactado) {
-            deudaAtrasosPasados += (pagoPactado - pagado);
-        }
-    }
+    const totalPagadoAnterior = pagosExistentes.reduce((acc, p) => {
+        const monto = (Number(p.montoPagado) || 0) + (p.pagoSolidario && !p.recuperacionSolidario ? (Number(p.montoSolidario) || 0) : 0);
+        return acc + monto;
+    }, 0);
 
-    const faltaSemanaActual = Math.max(0, pagoPactado - (pagadoPorSemana[semanaCalendario] || 0));
+    const esperadoHastaSemanaAnterior = Math.max(0, (semanaCalendario - 1) * pagoPactado);
+    const esperadoHastaSemanaActual = semanaCalendario * pagoPactado;
+    const totalPagadoDespues = totalPagadoAnterior + montoCreditoNum;
 
-    if (deudaAtrasosPasados > 0 && restanteCredito > 0) {
-        let montoParaAtrasos = Math.min(restanteCredito, deudaAtrasosPasados);
-        let tempAtrasos = montoParaAtrasos;
+    const esAdelanto = totalPagadoDespues > esperadoHastaSemanaActual;
+    const esAtraso = !esAdelanto && (totalPagadoAnterior < esperadoHastaSemanaAnterior);
 
-        while (tempAtrasos > 0) {
-            const montoCuota = Math.min(tempAtrasos, pagoPactado);
-            nuevosPagos.push(construirItemPago(semanaCalendario, false, true, montoCuota));
-            tempAtrasos -= montoCuota;
-            restanteCredito -= montoCuota;
-        }
-
-        let tempMonto = montoParaAtrasos;
-        for (let s = 1; s < semanaCalendario && tempMonto > 0; s++) {
-            const pagado = pagadoPorSemana[s] || 0;
-            const falta = Math.max(0, pagoPactado - pagado);
-            if (falta > 0) {
-                const abono = Math.min(tempMonto, falta);
-                pagadoPorSemana[s] = pagado + abono;
-                tempMonto -= abono;
-            }
-        }
-    }
-
-    if (faltaSemanaActual > 0 && restanteCredito > 0) {
-        let montoParaActual = Math.min(restanteCredito, faltaSemanaActual);
-        let tempActual = montoParaActual;
-
-        while (tempActual > 0) {
-            const montoCuota = Math.min(tempActual, pagoPactado);
-            nuevosPagos.push(construirItemPago(semanaCalendario, false, false, montoCuota));
-            tempActual -= montoCuota;
-            restanteCredito -= montoCuota;
-        }
-
-        pagadoPorSemana[semanaCalendario] = (pagadoPorSemana[semanaCalendario] || 0) + montoParaActual;
-    }
-
-    if (restanteCredito > 0) {
-        let semanaFutura = semanaCalendario + 1;
-        while (pagadoPorSemana[semanaFutura] && pagadoPorSemana[semanaFutura] >= pagoPactado) {
-            semanaFutura++;
-        }
-
-        while (restanteCredito > 0) {
-            const pagadoActual = pagadoPorSemana[semanaFutura] || 0;
-            const faltaSemana = Math.max(0, pagoPactado - pagadoActual);
-            const montoCuota = faltaSemana > 0 ? Math.min(restanteCredito, faltaSemana) : Math.min(restanteCredito, pagoPactado);
-
-            nuevosPagos.push(construirItemPago(semanaFutura, true, false, montoCuota));
-
-            pagadoPorSemana[semanaFutura] = (pagadoPorSemana[semanaFutura] || 0) + montoCuota;
-            restanteCredito -= montoCuota;
-            semanaFutura++;
-        }
-    }
-
-    return nuevosPagos;
+    return [construirItemPago(semanaCalendario, esAdelanto, esAtraso, montoCreditoNum)];
 }
 
 // helper interno

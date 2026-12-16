@@ -96,12 +96,12 @@ function obtenerConfiguracionZona(coordinacionDoc) {
 }
 
 /**
- * Cupo máximo de mágicos en un grupo: 30% redondeado hacia arriba.
+ * Cupo máximo de mágicos en un grupo: sin restricción de porcentaje (todos los integrantes aptos).
  */
 function calcularCupoGrupo(totalIntegrantes) {
     const total = Number(totalIntegrantes) || 0;
     if (total <= 0) return 0;
-    return Math.ceil(total * 0.30);
+    return total;
 }
 
 /**
@@ -349,7 +349,7 @@ async function evaluarElegibilidadGrupo(grupoId, options = {}) {
         configZona,
         cupo: {
             totalIntegrantes,
-            porcentaje: 30,
+            porcentaje: 100,
             cupoMaximo,
             ocupados,
             disponibles
