@@ -229,7 +229,11 @@ async function evaluarElegibilidadGrupo(grupoId, options = {}) {
     }
 
     const grupo = await Grupo.findById(grupoId)
-        .populate('asesor', '_id nombre username role coordinacion')
+        .populate({
+            path: 'asesor',
+            select: '_id nombre username role coordinacion',
+            populate: { path: 'coordinacion', select: '_id nombre municipio coordinador' }
+        })
         .populate('coordinacion', '_id nombre municipio coordinador')
         .lean();
 
@@ -240,7 +244,8 @@ async function evaluarElegibilidadGrupo(grupoId, options = {}) {
     }
 
     const campana = obtenerInfoCampana(new Date(), options.campanaMes, options.campanaAnio);
-    const configZona = obtenerConfiguracionZona(grupo.coordinacion);
+    const coordinacionResuelta = grupo.coordinacion || grupo.asesor?.coordinacion || null;
+    const configZona = obtenerConfiguracionZona(coordinacionResuelta);
 
     // Miembros pertenecientes al grupo (tanto por referencia en Grupo.integrantes como Miembro.grupo)
     const miembrosByGrupo = await Miembro.find({ grupo: grupo._id }).lean();
@@ -343,7 +348,7 @@ async function evaluarElegibilidadGrupo(grupoId, options = {}) {
             diaPago: grupo.diaPago || grupo.diaVisita,
             horaVisita: grupo.horaVisita,
             asesor: grupo.asesor,
-            coordinacion: grupo.coordinacion
+            coordinacion: coordinacionResuelta
         },
         campana,
         configZona,
